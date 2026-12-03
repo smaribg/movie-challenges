@@ -315,6 +315,7 @@ let view = "home";        // "home", "runs" (director cards), "decades" or "stat
 let statsTab = "trophies";  // "trophies", "numbers" or "calendar"
 let appOn = false;        // signed in with the app showing (not a sign-in or setup screen)
 let startAtEnd = true;
+let lastChallengeView = "home"; // where the phone tab bar's Challenges tab takes you back to
 const VIEW_TITLES = { runs: "Director Runs", decades: "Decade Challenges", stats: "My stats" };
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
@@ -324,6 +325,7 @@ function shelf() {
   $("statsBtn").classList.toggle("on", view === "stats");
   $("trophyCount").textContent = won;
   $("statsBtn").setAttribute("aria-label", `My stats, ${plural(won, "trophy", "trophies")}`);
+  $("tabTrophies").textContent = won || "";
   if (!appOn) return;
   if (view === "home") renderHome();
   if (view === "decades") renderDecades();
@@ -337,7 +339,19 @@ function applyView() {
   $("decView").hidden = off("decades"); $("decWrap").hidden = off("decades");
   $("statsView").hidden = off("stats");
   $("crumb").hidden = !appOn || view === "home";
-  $("crumb").innerHTML = `<button class="btn back" type="button" data-go="home"><span>‹</span> All challenges</button><h2>${VIEW_TITLES[view] || ""}</h2>`;
+  const challenge = view === "runs" || view === "decades";
+  $("crumb").className = "gutter crumb" + (challenge ? " challenge" : "") + (view === "stats" ? " stats " + statsTab : "");
+  $("crumb").innerHTML = `<button class="btn back" type="button" data-go="home"><span>‹</span> All challenges</button><h2>${VIEW_TITLES[view] || ""}</h2>`
+    + (challenge ? `<div class="crumb-seg" role="tablist" aria-label="Challenge type">${["runs", "decades"].map(v =>
+      `<button type="button" role="tab" data-go="${v}" class="${v === view ? "on" : ""}" aria-selected="${v === view}">${v === "runs" ? "Director Runs" : "Decades"}</button>`).join("")}</div>` : "");
+  if (view !== "stats") lastChallengeView = view;
+  $("tabbar").hidden = !appOn;
+  document.body.classList.toggle("tabs-on", appOn);
+  document.querySelectorAll("[data-nav]").forEach(b => {
+    const on = view === "stats" ? b.dataset.nav === statsTab : b.dataset.nav === "challenges";
+    b.classList.toggle("on", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
   document.title = VIEW_TITLES[view] ? `${VIEW_TITLES[view]} · Movie Challenges` : "Movie Challenges";
 }
 
@@ -360,8 +374,16 @@ function setView(v, { push = true } = {}) {
 function setStatsTab(t) {
   statsTab = t;
   history.replaceState(null, "", viewHash());
+  applyView();
   renderStats();
   if (t === "calendar") scrollCalendar();
+}
+// Phone tab bar. Challenges goes back to the challenge you were on, or to the overview if you're already there.
+function navTab(n) {
+  if (n === "challenges") return setView(view === "stats" ? lastChallengeView : "home");
+  if (view === "stats") { if (statsTab !== n) setStatsTab(n); window.scrollTo({ top: 0 }); return; }
+  statsTab = n;
+  setView("stats");
 }
 const scrollCalendar = () => { const w = document.querySelector(".cal-scroll"); if (w) w.scrollLeft = w.scrollWidth; };
 
@@ -1367,6 +1389,7 @@ document.addEventListener("click", e => {
   if (t.id === "sheetPrev" || t.id === "sheetNext") return stepSheet(t.id === "sheetNext" ? 1 : -1, t.id);
   if (t.dataset.go) return setView(t.dataset.go);
   if (t.id === "statsBtn") return setView("stats");
+  if (t.dataset.nav) return navTab(t.dataset.nav);
   if (t.dataset.stab) return setStatsTab(t.dataset.stab);
   if (t.id === "decCreate") return createChallenge();
   if (t.dataset.slot) { const [cid, d] = t.dataset.slot.split("|"); return openSlot(cid, +d); }
